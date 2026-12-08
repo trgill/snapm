@@ -271,11 +271,15 @@ def _decode_stderr(err):
     Decode and strip the stderr member of a ``CalledProcessError`` and
     return the result as a string.
 
+    If the command's stderr was not captured, or it produced no error
+    output, describe the failure by its exit status instead.
+
     :param err: A ``CalledProcessError`` like exception.
     :returns: A stripped string representation of the exception's stderr
-              member.
+              member, or the exit status if there is no error output.
     """
-    return err.stderr.decode("utf8").strip()
+    stderr = err.stderr.decode("utf8").strip() if err.stderr else ""
+    return stderr or f"exit status {err.returncode}"
 
 
 def _check_lvm_present():

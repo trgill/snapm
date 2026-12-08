@@ -9,6 +9,8 @@ import unittest
 import logging
 import os.path
 import os
+from subprocess import CalledProcessError
+from unittest.mock import patch
 
 from configparser import ConfigParser
 
@@ -200,6 +202,27 @@ class Lvm2TestsSimple(unittest.TestCase):
         snapshots = lvm2thin.discover_snapshots()
         # FIXME: hardcoded value based on test data
         self.assertEqual(len(snapshots), 5)
+
+    def test__decode_stderr(self):
+        cmd = ["lvs"]
+        cases = (
+            (b"  Volume group not found\n", "Volume group not found"),
+            (b"", "exit status 5"),
+            (None, "exit status 5"),
+        )
+        for stderr, expected in cases:
+            with self.subTest(stderr=stderr):
+                err = CalledProcessError(5, cmd, stderr=stderr)
+                self.assertEqual(lvm2._decode_stderr(err), expected)
+
+    def test_revert_snapshot_merge_failure_raises_callout_error(self):
+        # The merge runs with capture_output=False, so a failure has no stderr.
+        lvm2cow = lvm2.Lvm2Cow(log, ConfigParser())
+        err = CalledProcessError(5, ["lvconvert", "--merge"], stderr=None)
+        with patch.object(lvm2cow, "_run", side_effect=err):
+            with self.assertRaises(SnapmCalloutError) as cm:
+                lvm2cow.revert_snapshot("vg/root-snapset_test_1_-")
+        self.assertIn("exit status 5", str(cm.exception))
 
 
 @unittest.skipIf(not have_root(), "requires root privileges")
